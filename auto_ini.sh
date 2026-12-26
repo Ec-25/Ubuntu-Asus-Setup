@@ -1,56 +1,33 @@
-#!/bin/bash
+#!/usr/bin/env bash
 
-# How to use?: 
-# 	chmod +x auto_ini.sh
-# 	sudo ./auto_ini.sh
+set -Eeuo pipefail
 
-# This script is for Ubuntu 22.04
-# If you execute in Hyper-V:
-	# Run in your local Machine the follow command: 
-	# 	Set-VM -VMName <your_vm_name>  -EnhancedSessionTransportType HvSocket
-
-# Function to check if it is running in a virtual machine
-check_virtualmachine() {
-    local product_name=$(sudo dmidecode -s system-product-name)
-    if [[ "$product_name" =~ "Virtual Machine" ]]; then
-        echo 0  # Hyper-V
-    elif [[ "$product_name" =~ "VMware|VirtualBox|QEMU|Xen|KVM" ]]; then
-        echo 1  # Other virtual machines (VirtualBox, VMware, QEMU, Xen, KVM)
-    elif [[ "$product_name" =~ "VMware" ]]; then
-        echo 2  # VMware specifically
-    else
-        echo 3  # No virtual machine detected
-    fi
-}
-
-# Check if it is running in a virtual machine
-check_virtual_result=$(check_virtualmachine)
-
-# Function to display error messages and exit the script
-exit_with_error() {
-    echo "Error: $1"
+if [[ "${EUID}" -eq 0 ]]; then
+    printf 'Ejecuta este script con tu usuario normal; solicitará sudo cuando haga falta.\n' >&2
     exit 1
-}
-
-# Update repositories
-sudo apt update || exit_with_error "Error updating repositories."
-
-# Update the system
-sudo apt upgrade -y || exit_with_error "Error updating system."
-
-# Update Ubuntu drivers
-sudo ubuntu-drivers autoinstall || exit_with_error "Error updating drivers."
-
-# Check if it is running in a virtual machine
-if [ "$check_virtual_result" -ne 3 ]; then
-    wget https://raw.githubusercontent.com/Hinara/linux-vm-tools/ubuntu20-04/ubuntu/22.04/install.sh || exit_with_error "Error getting installer."
-    sudo chmod +x install.sh
-    sudo ./install.sh || exit_with_error "Error updating system."
 fi
 
-# Notify the user that the update is complete
-echo "Update completed."
+if [[ ! -r /etc/os-release ]]; then
+    printf 'No se pudo identificar la distribución: falta /etc/os-release.\n' >&2
+    exit 1
+fi
 
-# End of Program
-echo "Press Enter to continue..."
-read
+# shellcheck disable=SC1091
+source /etc/os-release
+if [[ "${ID:-}" != "ubuntu" ]]; then
+    printf 'Este script solo está destinado a Ubuntu (detectado: %s).\n' "${PRETTY_NAME:-desconocido}" >&2
+    exit 1
+fi
+
+if ! command -v apt-get >/dev/null 2>&1; then
+    printf 'No se encontró apt-get; no se puede continuar.\n' >&2
+    exit 1
+fi
+
+printf 'Distribución detectada: %s\n' "${PRETTY_NAME:-Ubuntu}"
+printf 'Se actualizarán los índices y se instalarán actualizaciones disponibles.\n'
+sudo -v
+sudo apt-get update
+sudo apt-get upgrade
+
+printf 'Actualización terminada. Reinicia si el sistema lo solicita.\n'
